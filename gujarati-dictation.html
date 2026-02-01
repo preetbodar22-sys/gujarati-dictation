@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ગુજરાતી ડિક્ટેશન | Gujarati Dictation</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;500;600&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #000000;
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1.5rem;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        .container {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2rem;
+        }
+        
+        #recordBtn {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            border: none;
+            background: #ffffff;
+            color: #000000;
+            font-size: 3rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 30px rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #recordBtn:active {
+            transform: scale(0.95);
+        }
+        
+        #recordBtn.recording {
+            background: #ef4444;
+            color: #ffffff;
+            animation: pulse 2s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 8px 30px rgba(239, 68, 68, 0.4);
+            }
+            50% {
+                box-shadow: 0 8px 50px rgba(239, 68, 68, 0.8);
+            }
+        }
+        
+        #textDisplay {
+            width: 100%;
+            background: transparent;
+            border: 1px solid #333333;
+            border-radius: 12px;
+            padding: 1.5rem;
+            font-size: 1.25rem;
+            line-height: 1.8;
+            color: #ffffff;
+            min-height: 200px;
+            transition: all 0.3s ease;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        
+        #textDisplay.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        #textDisplay:empty {
+            display: none;
+        }
+        
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+        }
+        
+        .action-buttons.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .action-buttons button {
+            padding: 0.875rem 2rem;
+            border: 1px solid #333333;
+            border-radius: 8px;
+            background: transparent;
+            color: #ffffff;
+            font-size: 1rem;
+            font-family: 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont, sans-serif;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .action-buttons button:active {
+            transform: scale(0.95);
+        }
+        
+        #copyBtn {
+            border-color: #ffffff;
+        }
+        
+        #copyBtn:active {
+            background: #ffffff;
+            color: #000000;
+        }
+        
+        #clearBtn:active {
+            background: #ef4444;
+            border-color: #ef4444;
+        }
+        
+        .status-text {
+            font-size: 0.9rem;
+            color: #666666;
+            text-align: center;
+            min-height: 1.5rem;
+        }
+        
+        .status-text.active {
+            color: #ef4444;
+        }
+        
+        .error-message {
+            background: #ef4444;
+            color: #ffffff;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            text-align: center;
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .debug-console {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            max-height: 200px;
+            overflow-y: auto;
+            background: #1a1a1a;
+            border-top: 1px solid #333;
+            padding: 1rem;
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #00ff00;
+            z-index: 1000;
+        }
+        
+        .debug-console .log-entry {
+            margin-bottom: 0.25rem;
+            word-wrap: break-word;
+        }
+        
+        .debug-console .log-error {
+            color: #ff4444;
+        }
+        
+        .debug-console .log-success {
+            color: #00ff00;
+        }
+        
+        .debug-console .log-info {
+            color: #4444ff;
+        }
+        
+        .debug-console .log-warn {
+            color: #ffaa00;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <button id="recordBtn">🎤</button>
+        
+        <div class="status-text" id="statusText"></div>
+        
+        <div id="textDisplay"></div>
+        
+        <div class="action-buttons" id="actionButtons">
+            <button id="copyBtn">Copy</button>
+            <button id="clearBtn">Clear</button>
+        </div>
+        
+        <div id="errorContainer"></div>
+    </div>
+    
+    <div class="debug-console" id="debugConsole"></div>
+    
+    <script>
+        // Debug logging system
+        const debugConsole = document.getElementById('debugConsole');
+        const logs = [];
+        
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] ${message}`;
+            logs.push(logEntry);
+            
+            const logDiv = document.createElement('div');
+            logDiv.className = `log-entry log-${type}`;
+            logDiv.textContent = logEntry;
+            debugConsole.appendChild(logDiv);
+            debugConsole.scrollTop = debugConsole.scrollHeight;
+            
+            console.log(logEntry);
+        }
+        
+        log('🚀 App initialized', 'success');
+        
+        let recognition = null;
+        let isListening = false;
+        let finalTranscript = '';
+        
+        const recordBtn = document.getElementById('recordBtn');
+        const textDisplay = document.getElementById('textDisplay');
+        const statusText = document.getElementById('statusText');
+        const copyBtn = document.getElementById('copyBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const actionButtons = document.getElementById('actionButtons');
+        const errorContainer = document.getElementById('errorContainer');
+        
+        // Log browser info
+        log(`Browser: ${navigator.userAgent}`, 'info');
+        log(`Platform: ${navigator.platform}`, 'info');
+        log(`Language: ${navigator.language}`, 'info');
+        
+        // Check browser support
+        log('Checking speech recognition support...', 'info');
+        
+        if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+            log('❌ Speech Recognition NOT supported', 'error');
+            showError('Speech Recognition not supported in this browser');
+            recordBtn.disabled = true;
+        } else {
+            log('✅ Speech Recognition supported', 'success');
+            
+            // Initialize Speech Recognition
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            log(`Using: ${SpeechRecognition.name}`, 'info');
+            
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'gu-IN'; // Gujarati language
+            
+            log(`Language set to: ${recognition.lang}`, 'info');
+            log(`Continuous: ${recognition.continuous}`, 'info');
+            log(`Interim results: ${recognition.interimResults}`, 'info');
+            
+            recognition.onstart = function() {
+                log('🎤 Recognition started', 'success');
+                isListening = true;
+                recordBtn.classList.add('recording');
+                recordBtn.textContent = '⏹️';
+                statusText.textContent = 'Listening...';
+                statusText.classList.add('active');
+            };
+            
+            recognition.onresult = function(event) {
+                log(`📝 Got result (${event.results.length} results)`, 'info');
+                let interimTranscript = '';
+                
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    const confidence = event.results[i][0].confidence;
+                    const isFinal = event.results[i].isFinal;
+                    
+                    log(`  Result ${i}: "${transcript}" (confidence: ${confidence}, final: ${isFinal})`, 'info');
+                    
+                    if (isFinal) {
+                        finalTranscript += transcript + ' ';
+                        log(`✅ Final transcript: "${transcript}"`, 'success');
+                    } else {
+                        interimTranscript = transcript;
+                        log(`⏳ Interim transcript: "${transcript}"`, 'warn');
+                    }
+                }
+                
+                // Show interim results while speaking
+                textDisplay.textContent = finalTranscript + interimTranscript;
+            };
+            
+            recognition.onerror = function(event) {
+                log(`❌ Recognition error: ${event.error}`, 'error');
+                log(`Error message: ${event.message || 'No message'}`, 'error');
+                
+                let errorMessage = 'Error: ';
+                switch(event.error) {
+                    case 'no-speech':
+                        errorMessage += 'No speech detected';
+                        log('No speech was detected', 'warn');
+                        break;
+                    case 'audio-capture':
+                        errorMessage += 'Microphone not available';
+                        log('No microphone found', 'error');
+                        break;
+                    case 'not-allowed':
+                        errorMessage += 'Microphone permission denied';
+                        log('Microphone permission was denied', 'error');
+                        break;
+                    case 'network':
+                        errorMessage += 'Network error';
+                        log('Network error occurred', 'error');
+                        break;
+                    case 'aborted':
+                        errorMessage += 'Recognition aborted';
+                        log('Recognition was aborted', 'warn');
+                        break;
+                    default:
+                        errorMessage += event.error;
+                        log(`Unknown error: ${event.error}`, 'error');
+                }
+                showError(errorMessage);
+                resetUI();
+            };
+            
+            recognition.onend = function() {
+                log('⏹️ Recognition ended', 'info');
+                
+                if (isListening) {
+                    log('⚠️ Recognition ended unexpectedly, restarting...', 'warn');
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        log(`❌ Failed to restart: ${e.message}`, 'error');
+                        resetUI();
+                    }
+                } else {
+                    log('Recognition stopped by user', 'info');
+                    if (finalTranscript.trim()) {
+                        textDisplay.textContent = finalTranscript.trim();
+                        textDisplay.classList.add('visible');
+                        actionButtons.classList.add('visible');
+                        log(`Final text (${finalTranscript.trim().length} chars): "${finalTranscript.trim()}"`, 'success');
+                    } else {
+                        log('⚠️ No text was captured', 'warn');
+                    }
+                    resetUI();
+                }
+            };
+            
+            recognition.onaudiostart = function() {
+                log('🔊 Audio capture started', 'info');
+            };
+            
+            recognition.onaudioend = function() {
+                log('🔇 Audio capture ended', 'info');
+            };
+            
+            recognition.onsoundstart = function() {
+                log('🎵 Sound detected', 'info');
+            };
+            
+            recognition.onsoundend = function() {
+                log('🔕 Sound ended', 'info');
+            };
+            
+            recognition.onspeechstart = function() {
+                log('🗣️ Speech detected', 'success');
+            };
+            
+            recognition.onspeechend = function() {
+                log('🤐 Speech ended', 'info');
+            };
+        }
+        
+        recordBtn.addEventListener('click', function() {
+            log('🖱️ Record button clicked', 'info');
+            
+            if (!isListening) {
+                log('Starting new recording session...', 'info');
+                // Start recording
+                finalTranscript = '';
+                textDisplay.textContent = '';
+                textDisplay.classList.remove('visible');
+                actionButtons.classList.remove('visible');
+                errorContainer.innerHTML = '';
+                
+                if (recognition) {
+                    try {
+                        log('Calling recognition.start()...', 'info');
+                        recognition.start();
+                    } catch (e) {
+                        log(`❌ Error starting recognition: ${e.message}`, 'error');
+                        showError(`Failed to start: ${e.message}`);
+                    }
+                } else {
+                    log('❌ Recognition object is null', 'error');
+                }
+            } else {
+                log('Stopping recording...', 'info');
+                // Stop recording
+                isListening = false;
+                if (recognition) {
+                    try {
+                        recognition.stop();
+                    } catch (e) {
+                        log(`❌ Error stopping recognition: ${e.message}`, 'error');
+                    }
+                }
+            }
+        });
+        
+        copyBtn.addEventListener('click', async function() {
+            log('📋 Copy button clicked', 'info');
+            const text = textDisplay.textContent;
+            log(`Attempting to copy: "${text.substring(0, 50)}..."`, 'info');
+            
+            try {
+                await navigator.clipboard.writeText(text);
+                copyBtn.textContent = 'Copied!';
+                log('✅ Text copied to clipboard', 'success');
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy';
+                }, 2000);
+            } catch (err) {
+                log(`⚠️ Clipboard API failed: ${err.message}, trying fallback...`, 'warn');
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.opacity = '0';
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    copyBtn.textContent = 'Copied!';
+                    log('✅ Text copied using fallback method', 'success');
+                    setTimeout(() => {
+                        copyBtn.textContent = 'Copy';
+                    }, 2000);
+                } catch (err) {
+                    log(`❌ Fallback copy failed: ${err.message}`, 'error');
+                    showError('Copy failed');
+                }
+                document.body.removeChild(textArea);
+            }
+        });
+        
+        clearBtn.addEventListener('click', function() {
+            log('🗑️ Clear button clicked', 'info');
+            finalTranscript = '';
+            textDisplay.textContent = '';
+            textDisplay.classList.remove('visible');
+            actionButtons.classList.remove('visible');
+            log('Text cleared', 'info');
+        });
+        
+        function resetUI() {
+            isListening = false;
+            recordBtn.classList.remove('recording');
+            recordBtn.textContent = '🎤';
+            statusText.textContent = '';
+            statusText.classList.remove('active');
+            log('UI reset', 'info');
+        }
+        
+        function showError(message) {
+            log(`Showing error to user: ${message}`, 'error');
+            errorContainer.innerHTML = `<div class="error-message">${message}</div>`;
+            setTimeout(() => {
+                errorContainer.innerHTML = '';
+            }, 4000);
+        }
+        
+        // Test microphone access on load
+        log('Testing microphone access...', 'info');
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => {
+                    log('✅ Microphone access granted', 'success');
+                    stream.getTracks().forEach(track => track.stop());
+                })
+                .catch(err => {
+                    log(`⚠️ Microphone access issue: ${err.name} - ${err.message}`, 'warn');
+                });
+        } else {
+            log('⚠️ getUserMedia not available', 'warn');
+        }
+        
+        log('✅ Setup complete - ready to use', 'success');
+    </script>
+</body>
+</html>
